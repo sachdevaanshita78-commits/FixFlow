@@ -207,6 +207,7 @@ function TicketTable({
           <tr>
             <th>Ticket</th>
             <th>Title</th>
+            <th>Submitted by</th>
             <th>Status</th>
             <th>Priority</th>
             <th>Category</th>
@@ -228,6 +229,7 @@ function TicketTable({
               <tr key={id}>
                 <td>#{String(id ?? "—").slice(0, 8)}</td>
                 <td>{ticket.title || ticket.subject || "Untitled ticket"}</td>
+                <td>{ticket.customer_email || "Not provided"}</td>
                 <td>
                   {canUpdateStatus ? (
                     <select
@@ -320,6 +322,7 @@ function TicketDetails({
   onClose,
   canDelete,
   onDelete,
+  onSendReply,
   deletingId,
   aiResult,
   aiLoading,
@@ -330,6 +333,34 @@ function TicketDetails({
   showAssignee = false,
   assigneeName = "Unassigned",
 }) {
+  const [replyText, setReplyText] = useState("");
+const [sendingReply, setSendingReply] = useState(false);
+const [replyError, setReplyError] = useState("");
+const [replySuccess, setReplySuccess] = useState("");
+
+async function handleReplySubmit(event) {
+  event.preventDefault();
+
+  if (!replyText.trim()) {
+    setReplyError("Please enter a reply.");
+    return;
+  }
+
+  setSendingReply(true);
+  setReplyError("");
+  setReplySuccess("");
+
+  try {
+    await onSendReply(ticket, replyText);
+
+    setReplyText("");
+    setReplySuccess("Reply saved and email sending was attempted.");
+  } catch (err) {
+    setReplyError(err.message || "Unable to send your reply.");
+  } finally {
+      setSendingReply(false);
+    }
+  }
   if (!ticket) {
     return (
       <section className="fx-panel">
@@ -381,6 +412,10 @@ function TicketDetails({
           <p>{id ?? "—"}</p>
         </div>
         <div>
+          <span className="fx-detail-label">Submitted by</span>
+          <p>{ticket.customer_email || "Not provided"}</p>
+        </div>
+        <div>
           <span className="fx-detail-label">Status</span>
           <p>{ticket.status || "Unknown"}</p>
         </div>
@@ -408,6 +443,57 @@ function TicketDetails({
         </div>
       </div>
 
+      {ticket.status !== "auto_answered" && ticket.customer_email && (
+  <div className="fx-ai-panel">
+    <div className="fx-panel-heading">
+      <div>
+        <span className="fx-eyebrow">CUSTOMER SUPPORT</span>
+        <h3>Reply to customer</h3>
+        <p>
+          Your reply will be saved and an email will be sent to{" "}
+          <strong>{ticket.customer_email}</strong>.
+        </p>
+      </div>
+    </div>
+
+    <form className="fx-form" onSubmit={handleReplySubmit}>
+      <label>
+        Your reply
+        <textarea
+          value={replyText}
+          onChange={(event) => {
+            setReplyText(event.target.value);
+            setReplyError("");
+            setReplySuccess("");
+          }}
+          placeholder="Write your response to the customer..."
+          rows={5}
+          required
+        />
+      </label>
+
+      {replyError && (
+        <div className="fx-alert fx-alert-error" role="alert">
+          {replyError}
+        </div>
+      )}
+
+      {replySuccess && (
+        <div className="fx-alert" role="status">
+          {replySuccess}
+        </div>
+      )}
+
+      <button
+        type="submit"
+        className="fx-button fx-button-primary"
+        disabled={sendingReply || !replyText.trim()}
+      >
+        {sendingReply ? "Sending reply..." : "Send Reply"}
+        </button>
+      </form>
+    </div>
+  )}
       <div className="fx-description-section">
         <span className="fx-detail-label">Description</span>
         <p className="fx-ticket-description">
@@ -1018,8 +1104,7 @@ export default function Dashboard({ onNavigate }) {
           ? `${companyName} has been approved.`
           : `${companyName}'s registration request has been rejected.`
       );
-
-      await loadOrganizationRequests();
+    await loadOrganizationRequests();
 
       if (action === "approve") {
         const companyData = await apiRequest("/tenants");
@@ -1280,7 +1365,40 @@ export default function Dashboard({ onNavigate }) {
       setAiLoading(false);
     }
   }
+  async function handleSendReply(ticket, replyText) {
+  if (!ticket) {
+    throw new Error("No ticket selected.");
+  }
 
+  const id = getTicketId(ticket);
+
+  if (id == null) {
+    throw new Error("This ticket has no ID.");
+  }
+
+  if (!replyText.trim()) {
+    throw new Error("Please enter a reply.");
+  }
+
+  const result = await apiRequest(
+    `/tickets/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        reply: replyText.trim(),
+      }),
+    }
+  );
+
+  // Update the currently selected ticket with the saved reply.
+  setSelectedTicket((current) =>
+    current && String(getTicketId(current)) === String(id)
+      ? { ...current, ...result }
+      : current
+  );
+
+  return result;
+}
   function selectTicket(ticket) {
     setSelectedTicket(ticket);
     setActiveTab("tickets");
@@ -1337,7 +1455,6 @@ export default function Dashboard({ onNavigate }) {
 
   const employeeNames = buildEmployeeNames(employees);
   const showAssignee = role === "admin";
-
   const openCount = tickets.filter(
     (ticket) =>
       !["closed", "resolved"].includes(
@@ -1826,6 +1943,7 @@ export default function Dashboard({ onNavigate }) {
                 aiQuestion={aiQuestion}
                 setAiQuestion={setAiQuestion}
                 onGenerateAnswer={handleGenerateAnswer}
+                onSendReply={handleSendReply}
                 showAssignee={showAssignee}
                 assigneeName={getAssigneeName(selectedTicket, employeeNames)}
               />

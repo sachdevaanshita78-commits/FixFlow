@@ -143,6 +143,8 @@ app.add_middleware(
         "http://127.0.0.1:5173",
         "http://localhost:5174",
         "http://127.0.0.1:5174",
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -1034,6 +1036,7 @@ def create_aurora_ticket(
     ticket = Ticket(
         subject=ticket_data.subject,
         body=ticket_data.body,
+        customer_email=str(ticket_data.email).lower(),
         tenant_id=tenant_id,
         category=predicted_category,
         priority=predicted_priority,

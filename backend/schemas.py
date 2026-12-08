@@ -30,6 +30,7 @@ def validate_password_rules(password: str) -> str:
     return password
 
 class TicketCreate(BaseModel):
+    email: EmailStr
     subject: str = Field(min_length=3, max_length=200)
     body: str = Field(min_length=1)
 
@@ -41,20 +42,22 @@ class TicketUpdate(BaseModel):
 
 
 class TicketOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: uuid.UUID
     tenant_id: uuid.UUID
     subject: str
     body: str
+    customer_email: Optional[str] = None  # New field
     status: TicketStatus
     reply: Optional[str] = None
     category: Optional[str] = None
     priority: Optional[str] = None
-    assigned_to_id: Optional[uuid.UUID] = None  # NEW
+    assigned_to_id: Optional[uuid.UUID] = None
     sentiment: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+    
 class TicketIntakeOut(TicketOut):
     pass
 
