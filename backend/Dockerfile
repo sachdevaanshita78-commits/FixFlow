@@ -15,4 +15,4 @@ COPY . .
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port ${PORT:-10000}"]
+CMD ["sh", "-c", "set -e; echo 'STEP 1: Starting migrations'; alembic upgrade head; echo 'STEP 2: Migrations completed'; echo 'STEP 3: Starting Uvicorn on port' ${PORT:-10000}; exec python -u -m uvicorn main:app --host 0.0.0.0 --port ${PORT:-10000} --log-level debug"]
