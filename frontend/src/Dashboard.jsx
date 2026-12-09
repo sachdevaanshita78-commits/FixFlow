@@ -209,7 +209,6 @@ function TicketTable({
             <th>Title</th>
             <th>Submitted by</th>
             <th>Status</th>
-            <th>Priority</th>
             <th>Category</th>
             <th>Sentiment</th>
             {showAssignee && <th>Assigned to</th>}
@@ -265,7 +264,6 @@ function TicketTable({
                     <small className="fx-muted">Saving…</small>
                   )}
                 </td>
-                <td>{ticket.priority || "Normal"}</td>
                 <td>{formatLabel(ticket.category)}</td>
                 <td>
                   <span
@@ -419,10 +417,7 @@ async function handleReplySubmit(event) {
           <span className="fx-detail-label">Status</span>
           <p>{ticket.status || "Unknown"}</p>
         </div>
-        <div>
-          <span className="fx-detail-label">Priority</span>
-          <p>{ticket.priority || "Normal"}</p>
-        </div>
+
         <div>
           <span className="fx-detail-label">Category</span>
           <p>{formatLabel(ticket.category)}</p>
@@ -1231,8 +1226,7 @@ export default function Dashboard({ onNavigate }) {
       setError("Cannot delete this invitation because its ID is missing.");
       return;
     }
-    
-
+  
     const email = invitation.email || "this invitation";
     const confirmed = window.confirm(
       `Delete the invitation for ${email}? This action cannot be undone.`
@@ -1451,24 +1445,23 @@ export default function Dashboard({ onNavigate }) {
       </main>
     );
   }
-
   if (!roleDetails) return null;
 
   const employeeNames = buildEmployeeNames(employees);
   const showAssignee = role === "admin";
   const openCount = tickets.filter(
     (ticket) =>
-      !["closed", "resolved"].includes(
+      !["closed", "resolved", "auto_answered"].includes(
         String(ticket.status || "").toLowerCase()
       )
   ).length;
 
+  const resolvedCount = tickets.filter(
+  (ticket) => ["closed", "resolved", "auto_answered"].includes(
+        String(ticket.status || "").toLowerCase()
+      )
+).length;
   // Backend priorities include "Critical", so count both urgent and critical.
-  const urgentCount = tickets.filter((ticket) =>
-    ["urgent", "critical"].includes(
-      String(ticket.priority || "").toLowerCase()
-    )
-  ).length;
 
   return (
     <main className="fx-dashboard">
@@ -1710,9 +1703,9 @@ export default function Dashboard({ onNavigate }) {
                       description="Tickets not closed or resolved"
                     />
                     <StatCard
-                      label="Urgent tickets"
-                      value={urgentCount}
-                      description="Tickets with urgent or critical priority"
+                      label="Resolved Tickets"
+                      value={resolvedCount}
+                      description="Successfully resolved customer issues"
                     />
                   </>
                 )}

@@ -4,7 +4,8 @@ from functools import lru_cache
 
 from dotenv import load_dotenv
 from qdrant_client import QdrantClient, models
-from sentence_transformers import SentenceTransformer
+
+from ml_models.embedding_service import embedding_service
 
 load_dotenv()
 
@@ -16,18 +17,11 @@ UPSERT_BATCH = 64
 
 def required_env(name: str) -> str:
     value = os.getenv(name)
-
     if not value:
-        raise RuntimeError(f"Missing required environment variable: {name}")
-
+        raise RuntimeError(
+            f"Missing required environment variable: {name}"
+        )
     return value
-
-
-@lru_cache(maxsize=1)
-def get_model() -> SentenceTransformer:
-    model = SentenceTransformer(MODEL_NAME)
-    model.max_seq_length = 512
-    return model
 
 
 @lru_cache(maxsize=1)
@@ -47,7 +41,6 @@ def get_client() -> QdrantClient:
             ),
         )
 
-    # Index tenant ownership for efficient filtered retrieval.
     for field_name in ("tenant_id", "document_id"):
         client.create_payload_index(
             collection_name=COLLECTION,
@@ -59,7 +52,7 @@ def get_client() -> QdrantClient:
 
 
 def index_document(chunks: list[dict]) -> int:
-    """Replace the vectors for one document, not the entire collection."""
+    """Replace vectors belonging to one document and tenant."""
     if not chunks:
         return 0
 
@@ -71,20 +64,25 @@ def index_document(chunks: list[dict]) -> int:
         or str(chunk["metadata"]["document_id"]) != document_id
         for chunk in chunks
     ):
-        raise ValueError("All chunks must belong to the same document and tenant.")
+        raise ValueError(
+            "All chunks must belong to the same document and tenant."
+        )
 
     client = get_client()
-    model = get_model()
 
-    # Remove stale vectors for this document before reindexing.
-    delete_document_vectors(tenant_id, document_id)
-
-    vectors = model.encode(
+    # Generate embeddings remotely through the Hugging Face Space.
+    vectors = embedding_service.generate_embeddings(
         [chunk["text"] for chunk in chunks],
-        batch_size=16,
-        normalize_embeddings=True,
-        show_progress_bar=False,
+        model_name=MODEL_NAME,
     )
+
+    if vectors.shape != (len(chunks), VECTOR_SIZE):
+        raise ValueError(
+            f"Unexpected embedding shape: {vectors.shape}"
+        )
+
+    # Delete only this document's old vectors.
+    delete_document_vectors(tenant_id, document_id)
 
     points = []
 
@@ -112,7 +110,10 @@ def index_document(chunks: list[dict]) -> int:
     return len(points)
 
 
-def delete_document_vectors(tenant_id: str, document_id: str) -> None:
+def delete_document_vectors(
+    tenant_id: str,
+    document_id: str,
+) -> None:
     client = get_client()
 
     client.delete(
@@ -145,15 +146,16 @@ def search(
         return []
 
     if not tenant_id:
-        raise ValueError("tenant_id is required for tenant-isolated search.")
+        raise ValueError(
+            "tenant_id is required for tenant-isolated search."
+        )
 
     client = get_client()
-    model = get_model()
 
-    query_vector = model.encode(
-        query,
-        normalize_embeddings=True,
-    ).tolist()
+    query_vector = embedding_service.generate_embeddings(
+        [query],
+        model_name=MODEL_NAME,
+    )[0].tolist()
 
     result = client.query_points(
         collection_name=COLLECTION,

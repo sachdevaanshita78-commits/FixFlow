@@ -3,7 +3,6 @@ import logging
 import secrets
 import uuid
 import os
-from ml_models.priority_service import priority_service
 from sentiment_service import predict_sentiment
 from ml_models.category_classifier import predict_category
 from contextlib import asynccontextmanager
@@ -120,7 +119,7 @@ def verify_aurora_integration(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Load the embedding model once at startup, not on the first ticket."""
+    """Warm up the embedding Space and Qdrant at startup, not on the first ticket."""
     try:
         warmup_embedding_model()
         logger.info("Embedding model is ready")
@@ -1006,7 +1005,7 @@ def create_aurora_ticket(
             detail="Ticket category classification service is unavailable",
         ) from exc
 
-    # 3. Predict ticket priority.
+    # 3. Priority (prediction is currently disabled; returns None).
     try:
         priority_result = classify_ticket_priority(
             ticket_data.subject,
@@ -1016,7 +1015,7 @@ def create_aurora_ticket(
         predicted_priority = priority_result["priority"]
 
     except Exception as exc:
-        logger.exception("Priority prediction failed for Aurora ticket")
+        logger.exception("Priority handling failed for Aurora ticket")
 
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -1032,7 +1031,7 @@ def create_aurora_ticket(
         logger.exception("Sentiment prediction failed for Aurora ticket")
         predicted_sentiment = None
 
-    # 5. Save the ticket with all three predictions.
+    # 5. Save the ticket with all predictions.
     ticket = Ticket(
         subject=ticket_data.subject,
         body=ticket_data.body,
@@ -1058,7 +1057,7 @@ def create_aurora_ticket(
             detail="Unable to create the ticket",
         )
 
-    # 6. Critical or uncertain priority predictions go directly to an agent
+    # 6. Build the question used for the document search and answer.
 
     ticket_text = (
         f"Ticket subject: {ticket.subject}\n\n"
@@ -1934,20 +1933,14 @@ def delete_company(
 
 
 def classify_ticket_priority(subject: str, body: str):
-    ticket_text = f"""
-    Ticket Subject: {subject}
-
-    Customer Issue: {body}
     """
+    Priority prediction is disabled.
 
-    try:
-        return priority_service.predict_priority(ticket_text)
-
-    except Exception:
-        logger.exception("Priority classification failed")
-
-        return {
-            "priority": None,
-            "confidence": None,
-            "needs_review": True,
-        }
+    needs_review must stay False here. If it were True, create_ticket would
+    send every ticket to an agent with "priority_requires_review".
+    """
+    return {
+        "priority": None,
+        "confidence": None,
+        "needs_review": False,
+    }
