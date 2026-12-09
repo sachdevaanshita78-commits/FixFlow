@@ -1,12 +1,12 @@
-
 import os
-import smtplib
-import ssl
+import logging
+import httpx
 
 from dotenv import load_dotenv
-from email.message import EmailMessage
 
 load_dotenv()
+
+logger = logging.getLogger("fixflow.email")
 
 
 def send_email(
@@ -14,30 +14,48 @@ def send_email(
     subject: str,
     body: str,
 ) -> None:
-    """Send a plain-text email through Gmail SMTP."""
+    """Send a plain-text email through Google Apps Script."""
 
-    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
-    smtp_port = int(os.getenv("SMTP_PORT", "587"))
-    sender_email = os.getenv("SMTP_EMAIL")
-    app_password = os.getenv("SMTP_APP_PASSWORD")
+    script_url = os.getenv("GOOGLE_SCRIPT_URL")
+    script_secret = os.getenv("GOOGLE_SCRIPT_SECRET")
 
-    if not sender_email or not app_password:
-        raise RuntimeError("SMTP credentials are missing from .env")
+    if not script_url or not script_secret:
+        raise RuntimeError(
+            "Google Apps Script email configuration is missing."
+        )
 
-    message = EmailMessage()
-    message["From"] = sender_email
-    message["To"] = recipient
-    message["Subject"] = subject
-    message.set_content(body)
+    payload = {
+        "secret": script_secret,
+        "to": recipient,
+        "subject": subject,
+        "body": body,
+    }
 
-    context = ssl.create_default_context()
+    try:
+        with httpx.Client(
+            timeout=30.0,
+            follow_redirects=True,
+        ) as client:
 
-    with smtplib.SMTP(smtp_host, smtp_port, timeout=20) as server:
-        server.ehlo()
-        server.starttls(context=context)
-        server.ehlo()
-        server.login(sender_email, app_password)
-        server.send_message(message)
+            response = client.post(
+                script_url,
+                json=payload,
+            )
+
+            response.raise_for_status()
+
+            result = response.json()
+
+            if not result.get("success"):
+                raise RuntimeError(
+                    result.get("message", "Email delivery failed.")
+                )
+
+            logger.info("Email sent successfully to %s", recipient)
+
+    except Exception:
+        logger.exception("Google Apps Script email delivery failed")
+        raise
 
 
 def send_invitation_email(
@@ -48,8 +66,13 @@ def send_invitation_email(
 ) -> None:
     """Send an invitation to join a company on FixFlow."""
 
+    frontend_url = os.getenv(
+        "FRONTEND_URL",
+        "http://localhost:5173",
+    ).rstrip("/")
+
     invitation_url = (
-        "http://localhost:5173/accept-invitation"
+        f"{frontend_url}/accept-invitation"
         f"?token={invitation_token}"
     )
 
