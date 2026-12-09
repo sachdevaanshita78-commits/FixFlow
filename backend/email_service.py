@@ -1,3 +1,4 @@
+
 import os
 import logging
 import httpx
@@ -68,7 +69,7 @@ def send_invitation_email(
 
     frontend_url = os.getenv(
         "FRONTEND_URL",
-        "http://localhost:5173",
+        "https://fixflow-frontend-isac.onrender.com",
     ).rstrip("/")
 
     invitation_url = (
