@@ -14,7 +14,16 @@ class EmbeddingService:
 
     def _get_client(self):
         if self._client is None:
-            self._client = Client("AnshitaSachdeva/fixflow-bge-m3")
+            hf_token = os.getenv("HF_TOKEN")
+
+            if not hf_token:
+                raise ValueError("HF_TOKEN is not configured.")
+
+            self._client = Client(
+               "AnshitaSachdeva/fixflow-bge-m3",
+               token=hf_token
+            )
+
         return self._client
 
     def generate_embeddings(self, texts, model_name=MODEL_NAME):
